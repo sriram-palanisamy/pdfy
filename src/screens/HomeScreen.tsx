@@ -6,6 +6,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { Colors } from '../theme/colors';
 import ToolCard from '../components/ToolCard';
+import { version } from '../../package.json';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -89,8 +90,11 @@ const HomeScreen = () => {
           <View style={styles.logoBadge}>
             <Text style={styles.logoText}>PDF</Text>
           </View>
-          <View style={{ marginLeft: 12 }}>
-            <Text style={styles.appName}>PDFy</Text>
+          <View style={styles.appInfo}>
+            <View style={styles.titleRow}>
+              <Text style={styles.appName}>PDFy</Text>
+              <Text style={styles.version}>v{version}</Text>
+            </View>
             <Text style={styles.tagline}>Your PDF toolkit</Text>
           </View>
         </View>
@@ -159,11 +163,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     letterSpacing: 1,
   },
+  appInfo: {
+    marginLeft: 12,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   appName: {
     color: Colors.text,
     fontSize: 24,
     fontWeight: '800',
     letterSpacing: 0.5,
+  },
+  version: {
+    color: Colors.textMuted,
+    backgroundColor: Colors.glass,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    fontSize: 11,
+    fontWeight: '600',
   },
   tagline: {
     color: Colors.textMuted,
