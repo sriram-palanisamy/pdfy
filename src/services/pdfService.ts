@@ -1,0 +1,224 @@
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { readFileAsBase64, base64ToUint8Array } from './fileService';
+
+const loadDoc = async (bytes: Uint8Array, password?: string) => {
+  // @cantoo/pdf-lib supports decrypting user-password protected PDFs via the
+  // `password` load option. When no password is given we ignore encryption so
+  // the structure can still be inspected.
+  const options = password ? { password } : { ignoreEncryption: true };
+  return PDFDocument.load(bytes, options);
+};
+
+// A PDF is encrypted but no/blank password was supplied.
+const isEncryptedError = (error: any): boolean => {
+  const msg = String(error?.message ?? '').toLowerCase();
+  return msg.includes('is encrypted');
+};
+
+// The supplied password was rejected by the decryptor.
+const isWrongPasswordError = (error: any): boolean => {
+  const msg = String(error?.message ?? '').toLowerCase();
+  return (
+    msg.includes('password incorrect') ||
+    msg.includes('incorrect password') ||
+    msg.includes('invalid password') ||
+    msg.includes('wrong password')
+  );
+};
+
+/**
+ * Returns true if the PDF is password protected / encrypted.
+ */
+export const isPDFEncrypted = async (filePath: string): Promise<boolean> => {
+  const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    await PDFDocument.load(bytes); // default: does NOT ignore encryption
+    return false;
+  } catch (error: any) {
+    if (isEncryptedError(error)) {
+      return true;
+    }
+    throw error;
+  }
+};
+
+export const getPDFPageCount = async (
+  filePath: string,
+  password?: string,
+): Promise<number> => {
+  const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    const pdfDoc = await loadDoc(bytes, password);
+    return pdfDoc.getPageCount();
+  } catch (error: any) {
+    if (isWrongPasswordError(error)) {
+      throw new Error('Incorrect password. Please try again.');
+    }
+    if (isEncryptedError(error)) {
+      throw new Error('PDF is password protected. Please unlock it first.');
+    }
+    throw error;
+  }
+};
+
+/**
+ * Remove the password from an encrypted PDF and return the decrypted bytes.
+ */
+export const unlockPDF = async (
+  filePath: string,
+  password: string,
+): Promise<Uint8Array> => {
+  const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    const srcDoc = await loadDoc(bytes, password);
+    // Simply re-saving the decrypted document leaves the original /Encrypt
+    // dictionary behind, so the output is still treated as protected. Copying
+    // the pages into a fresh document produces a genuinely unencrypted PDF.
+    const cleanDoc = await PDFDocument.create();
+    const copied = await cleanDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+    copied.forEach(p => cleanDoc.addPage(p));
+    return cleanDoc.save();
+  } catch (error: any) {
+    if (isWrongPasswordError(error)) {
+      throw new Error('Incorrect password. Please try again.');
+    }
+    if (isEncryptedError(error)) {
+      // Encrypted, password was accepted for open but couldn't be stripped
+      // (e.g. owner-only permissions or an unsupported encryption handler).
+      throw new Error(
+        'This PDF uses an encryption type that cannot be removed automatically.',
+      );
+    }
+    throw new Error(`Failed to unlock PDF: ${error?.message}`);
+  }
+};
+
+export const mergePDFs = async (
+  filePaths: string[],
+  passwords?: string[],
+): Promise<Uint8Array> => {
+  const mergedPdf = await PDFDocument.create();
+  for (let i = 0; i < filePaths.length; i++) {
+    const bytes = base64ToUint8Array(await readFileAsBase64(filePaths[i]));
+    try {
+      const pdfDoc = await loadDoc(bytes, passwords?.[i]);
+      const copied = await mergedPdf.copyPages(pdfDoc, pdfDoc.getPageIndices());
+      copied.forEach(p => mergedPdf.addPage(p));
+    } catch (error: any) {
+      if (isWrongPasswordError(error)) {
+        throw new Error(`Incorrect password for file ${i + 1}.`);
+      }
+      if (isEncryptedError(error)) {
+        throw new Error(`File ${i + 1} is password protected. Unlock it first.`);
+      }
+      throw error;
+    }
+  }
+  return mergedPdf.save();
+};
+
+export const splitPDF = async (
+  filePath: string,
+  fromPage: number,
+  toPage: number,
+  password?: string,
+): Promise<Uint8Array> => {
+  const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    const pdfDoc = await loadDoc(bytes, password);
+    const total = pdfDoc.getPageCount();
+    const start = Math.max(0, fromPage - 1);
+    const end = Math.min(total - 1, toPage - 1);
+    const indices = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+
+    const newPdf = await PDFDocument.create();
+    const copied = await newPdf.copyPages(pdfDoc, indices);
+    copied.forEach(p => newPdf.addPage(p));
+    return newPdf.save();
+  } catch (error: any) {
+    if (isWrongPasswordError(error)) {
+      throw new Error('Incorrect password. Please try again.');
+    }
+    if (isEncryptedError(error)) {
+      throw new Error('PDF is password protected. Please unlock it first.');
+    }
+    throw error;
+  }
+};
+
+export interface PDFPermissions {
+  printing: boolean;
+  copying: boolean;
+  modifying: boolean;
+}
+
+export const protectPDF = async (
+  filePath: string,
+  userPassword: string,
+  ownerPassword: string,
+  permissions: PDFPermissions,
+): Promise<Uint8Array> => {
+  const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    const pdfDoc = await PDFDocument.load(bytes);
+    pdfDoc.encrypt({ userPassword, ownerPassword, permissions });
+    return pdfDoc.save();
+  } catch (error: any) {
+    if (isEncryptedError(error)) {
+      throw new Error('This PDF is already password protected. Unlock it first.');
+    }
+    throw new Error(`Failed to protect PDF: ${error?.message}`);
+  }
+};
+
+export const imagesToPDF = async (
+  images: { filePath: string; type?: string; name: string }[],
+): Promise<Uint8Array> => {
+  const pdfDoc = await PDFDocument.create();
+  for (const image of images) {
+    const bytes = base64ToUint8Array(await readFileAsBase64(image.filePath));
+    const kind = `${image.type ?? ''} ${image.name}`.toLowerCase();
+    const embedded = kind.includes('png')
+      ? await pdfDoc.embedPng(bytes)
+      : await pdfDoc.embedJpg(bytes);
+    const maxWidth = 595;
+    const maxHeight = 842;
+    const scale = Math.min(maxWidth / embedded.width, maxHeight / embedded.height, 1);
+    const width = embedded.width * scale;
+    const height = embedded.height * scale;
+    const page = pdfDoc.addPage([maxWidth, maxHeight]);
+    page.drawImage(embedded, {
+      x: (maxWidth - width) / 2,
+      y: (maxHeight - height) / 2,
+      width,
+      height,
+    });
+  }
+  return pdfDoc.save();
+};
+
+export const organizePDF = async (
+  filePath: string,
+  pageOrder: number[],
+): Promise<Uint8Array> => {
+  const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    const srcDoc = await PDFDocument.load(bytes);
+    const indices = pageOrder.map(page => page - 1);
+    if (
+      indices.length === 0 ||
+      indices.some(index => index < 0 || index >= srcDoc.getPageCount())
+    ) {
+      throw new Error('Page selection contains an invalid page number.');
+    }
+    const output = await PDFDocument.create();
+    const copied = await output.copyPages(srcDoc, indices);
+    copied.forEach(page => output.addPage(page));
+    return output.save();
+  } catch (error: any) {
+    if (isEncryptedError(error)) {
+      throw new Error('PDF is password protected. Please unlock it first.');
+    }
+    throw error;
+  }
+};
