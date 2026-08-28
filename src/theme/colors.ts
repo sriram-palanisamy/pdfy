@@ -7,6 +7,8 @@ export const Colors = {
   text: '#FFFFFF',
   textMuted: 'rgba(255,255,255,0.72)',
   textSubtle: 'rgba(255,255,255,0.42)',
+  // Sampled from the app launcher icon so the home screen matches it.
+  brand: '#CD2A28',
   primary: '#7C3AED',
   secondary: '#06B6D4',
   accent: '#E94560',

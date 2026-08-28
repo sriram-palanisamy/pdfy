@@ -3,10 +3,10 @@ import { readFileAsBase64, base64ToUint8Array } from './fileService';
 
 const loadDoc = async (bytes: Uint8Array, password?: string) => {
   // @cantoo/pdf-lib supports decrypting user-password protected PDFs via the
-  // `password` load option. When no password is given we ignore encryption so
-  // the structure can still be inspected.
-  const options = password ? { password } : { ignoreEncryption: true };
-  return PDFDocument.load(bytes, options);
+  // `password` load option. Without a password an encrypted file must fail to
+  // load: `ignoreEncryption` would let it through and copy page streams that
+  // are still encrypted, producing unreadable output.
+  return PDFDocument.load(bytes, password ? { password } : undefined);
 };
 
 // A PDF is encrypted but no/blank password was supplied.
@@ -70,6 +70,20 @@ export const unlockPDF = async (
 ): Promise<Uint8Array> => {
   const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
   try {
+    let encrypted = false;
+    try {
+      await PDFDocument.load(bytes);
+    } catch (probe: any) {
+      if (isEncryptedError(probe)) {
+        encrypted = true;
+      } else {
+        throw probe;
+      }
+    }
+    if (!encrypted) {
+      throw new Error('This PDF is not password protected.');
+    }
+
     const srcDoc = await loadDoc(bytes, password);
     // Simply re-saving the decrypted document leaves the original /Encrypt
     // dictionary behind, so the output is still treated as protected. Copying

@@ -5,6 +5,9 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import { Colors } from '../theme/colors';
 import GlassInput from './GlassInput';
@@ -39,44 +42,65 @@ const PasswordModal = ({
   }, [visible]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={styles.card}>
-          <Text style={styles.lock}>{'\u{1F512}'}</Text>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onCancel}
+    >
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={styles.overlay}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <View style={styles.card}>
+            <Text style={styles.lock}>{'\u{1F512}'}</Text>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.message}>{message}</Text>
 
-          <GlassInput
-            placeholder={'Enter password\u2026'}
-            value={password}
-            onChangeText={setPassword}
-            isPassword
-            autoFocus
-            containerStyle={{ marginBottom: 8, width: '100%' }}
-          />
+            <GlassInput
+              placeholder={'Enter password\u2026'}
+              value={password}
+              onChangeText={setPassword}
+              isPassword
+              autoFocus
+              returnKeyType="go"
+              onSubmitEditing={() => password.trim() && onSubmit(password)}
+              containerStyle={{ marginBottom: 8, width: '100%' }}
+            />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <GradientButton
-            label="Open"
-            onPress={() => onSubmit(password)}
-            disabled={!password.trim()}
-            color={Colors.success}
-            style={styles.btn}
-          />
-          <TouchableOpacity onPress={onCancel} style={styles.cancelBtn}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+            <GradientButton
+              label="Open"
+              onPress={() => onSubmit(password)}
+              disabled={!password.trim()}
+              color={Colors.success}
+              style={styles.btn}
+            />
+            <TouchableOpacity onPress={onCancel} style={styles.cancelBtn}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
+  flex: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',
+  },
+  overlay: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 28,

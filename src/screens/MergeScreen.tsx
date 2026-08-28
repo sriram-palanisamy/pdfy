@@ -1,22 +1,27 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
 import { Colors } from '../theme/colors';
 import { PickedFile } from '../types';
-import { mergePDFs } from '../services/pdfService';
+import { mergePDFs, isPDFEncrypted } from '../services/pdfService';
 import {
   resolveFilePath,
   getOutputFileName,
 } from '../services/fileService';
+import BackButton from '../components/BackButton';
 import GradientButton from '../components/GradientButton';
 import SaveDialog from '../components/SaveDialog';
 import ErrorToast from '../components/ErrorToast';
+import ProcessingOverlay from '../components/ProcessingOverlay';
+
+interface MergeFile extends PickedFile {
+  path: string;
+  locked: boolean;
+}
 
 const MergeScreen = () => {
-  const navigation = useNavigation();
-  const [files, setFiles] = useState<PickedFile[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [files, setFiles] = useState<MergeFile[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Uint8Array | null>(null);
   const [showSave, setShowSave] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'error' | 'success' } | null>(null);
@@ -27,19 +32,37 @@ const MergeScreen = () => {
       if (!Array.isArray(picked)) {
         return;
       }
-      const newFiles: PickedFile[] = picked
-        .filter(f => !!f?.uri)
-        .map(f => ({
+      const candidates = picked.filter(f => !!f?.uri);
+      if (candidates.length === 0) {
+        return;
+      }
+      setBusy(`Checking ${candidates.length} file(s)\u2026`);
+      const newFiles: MergeFile[] = [];
+      for (const f of candidates) {
+        const path = await resolveFilePath(f.uri);
+        newFiles.push({
           uri: f.uri,
           name: f.name ?? 'file.pdf',
           size: f.size ?? undefined,
           type: f.type ?? undefined,
-        }));
+          path,
+          locked: await isPDFEncrypted(path),
+        });
+      }
       setFiles(prev => [...prev, ...newFiles]);
+      const lockedCount = newFiles.filter(f => f.locked).length;
+      if (lockedCount > 0) {
+        setToast({
+          msg: `${lockedCount} file(s) are password protected. Remove the password with Unlock PDF first, then merge.`,
+          type: 'error',
+        });
+      }
     } catch (e: any) {
       if (!(isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED)) {
         setToast({ msg: e?.message ?? 'Could not pick file', type: 'error' });
       }
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -63,26 +86,30 @@ const MergeScreen = () => {
       setToast({ msg: 'Select at least 2 PDF files to merge', type: 'error' });
       return;
     }
-    setLoading(true);
+    if (files.some(f => f.locked)) {
+      setToast({
+        msg: 'Remove the password from the protected file(s) with Unlock PDF first, then merge.',
+        type: 'error',
+      });
+      return;
+    }
+    setBusy(`Merging ${files.length} PDFs\u2026`);
     try {
-      const paths = await Promise.all(files.map(f => resolveFilePath(f.uri)));
-      const merged = await mergePDFs(paths);
+      const merged = await mergePDFs(files.map(f => f.path));
       setResult(merged);
       setToast({ msg: 'PDFs merged successfully!', type: 'success' });
       setTimeout(() => setShowSave(true), 600);
     } catch (e: any) {
       setToast({ msg: e?.message ?? 'An error occurred', type: 'error' });
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backText}>{'\u2190'}</Text>
-        </TouchableOpacity>
+        <BackButton />
         <View>
           <Text style={styles.screenTitle}>Merge PDF</Text>
           <Text style={styles.screenSub}>Combine multiple PDFs</Text>
@@ -100,10 +127,15 @@ const MergeScreen = () => {
             {files.map((f, i) => (
               <View key={f.uri + i} style={styles.fileRow}>
                 <Text style={styles.fileIcon}>{'\u{1F4C4}'}</Text>
-                <View style={{ flex: 1, marginLeft: 10 }}>
+                <View style={styles.fileInfo}>
                   <Text style={styles.fileName} numberOfLines={1}>
                     {f.name}
                   </Text>
+                  {f.locked ? (
+                    <Text style={styles.lockedTag}>
+                      {'\u{1F512}  Password protected \u00B7 unlock first'}
+                    </Text>
+                  ) : null}
                 </View>
                 <TouchableOpacity onPress={() => move(i, -1)} style={styles.orderBtn}>
                   <Text style={styles.orderText}>{'\u25B2'}</Text>
@@ -126,8 +158,8 @@ const MergeScreen = () => {
         <GradientButton
           label={'\u{1F517}  Merge & Save'}
           onPress={handleMerge}
-          loading={loading}
-          disabled={files.length < 2}
+          loading={!!busy}
+          disabled={files.length < 2 || files.some(f => f.locked)}
           color={Colors.primary}
           style={styles.actionBtn}
         />
@@ -145,6 +177,7 @@ const MergeScreen = () => {
         visible={!!toast}
         onHide={() => setToast(null)}
       />
+      <ProcessingOverlay visible={!!busy} message={busy} />
     </View>
   );
 };
@@ -160,8 +193,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.glassBorder,
   },
-  backBtn: { marginRight: 14, padding: 4 },
-  backText: { color: Colors.text, fontSize: 22 },
   screenTitle: { color: Colors.text, fontSize: 20, fontWeight: '700' },
   screenSub: { color: Colors.textMuted, fontSize: 13 },
   body: { padding: 20, gap: 16 },
@@ -195,7 +226,9 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.glassBorder,
   },
   fileIcon: { fontSize: 18 },
+  fileInfo: { flex: 1, marginLeft: 10 },
   fileName: { color: Colors.text, fontSize: 13, fontWeight: '500' },
+  lockedTag: { color: Colors.warning, fontSize: 11, marginTop: 2 },
   orderBtn: { padding: 6 },
   orderText: { color: Colors.textMuted, fontSize: 12 },
   removeBtn: { padding: 6, marginLeft: 2 },

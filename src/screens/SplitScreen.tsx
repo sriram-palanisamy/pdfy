@@ -1,28 +1,32 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
 import { Colors } from '../theme/colors';
 import { PickedFile } from '../types';
-import { splitPDF, getPDFPageCount } from '../services/pdfService';
+import { splitPDF, getPDFPageCount, isPDFEncrypted } from '../services/pdfService';
 import {
   resolveFilePath,
   getOutputFileName,
   formatFileSize,
 } from '../services/fileService';
+import BackButton from '../components/BackButton';
 import GlassCard from '../components/GlassCard';
 import GlassInput from '../components/GlassInput';
 import GradientButton from '../components/GradientButton';
 import SaveDialog from '../components/SaveDialog';
 import ErrorToast from '../components/ErrorToast';
+import ProcessingOverlay from '../components/ProcessingOverlay';
+
+const LOCKED_MSG =
+  'This PDF is password protected. Remove the password with Unlock PDF first, then split it.';
 
 const SplitScreen = () => {
-  const navigation = useNavigation();
   const [file, setFile] = useState<PickedFile | null>(null);
+  const [locked, setLocked] = useState(false);
   const [totalPages, setTotalPages] = useState(0);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('1');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Uint8Array | null>(null);
   const [showSave, setShowSave] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'error' | 'success' } | null>(null);
@@ -39,8 +43,17 @@ const SplitScreen = () => {
         size: picked.size ?? undefined,
       };
       setFile(pf);
-      setLoading(true);
+      setTotalPages(0);
+      setLocked(false);
+      setBusy('Checking PDF\u2026');
       const resolved = await resolveFilePath(picked.uri);
+      const isEnc = await isPDFEncrypted(resolved);
+      setLocked(isEnc);
+      if (isEnc) {
+        setToast({ msg: LOCKED_MSG, type: 'error' });
+        return;
+      }
+      setBusy('Reading PDF\u2026');
       const count = await getPDFPageCount(resolved);
       setTotalPages(count);
       setFromPage('1');
@@ -50,7 +63,7 @@ const SplitScreen = () => {
         setToast({ msg: e?.message ?? 'Could not pick file', type: 'error' });
       }
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
@@ -59,13 +72,17 @@ const SplitScreen = () => {
       setToast({ msg: 'Please select a PDF first', type: 'error' });
       return;
     }
+    if (locked) {
+      setToast({ msg: LOCKED_MSG, type: 'error' });
+      return;
+    }
     const from = parseInt(fromPage, 10);
     const to = parseInt(toPage, 10);
     if (isNaN(from) || isNaN(to) || from < 1 || to < from || to > totalPages) {
       setToast({ msg: `Enter pages between 1 and ${totalPages}`, type: 'error' });
       return;
     }
-    setLoading(true);
+    setBusy(`Extracting pages ${from}\u2013${to}\u2026`);
     try {
       const resolved = await resolveFilePath(file.uri);
       const bytes = await splitPDF(resolved, from, to);
@@ -74,16 +91,14 @@ const SplitScreen = () => {
     } catch (e: any) {
       setToast({ msg: e?.message ?? 'An error occurred', type: 'error' });
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backText}>{'\u2190'}</Text>
-        </TouchableOpacity>
+        <BackButton />
         <View>
           <Text style={styles.screenTitle}>Split PDF</Text>
           <Text style={styles.screenSub}>Extract a page range</Text>
@@ -100,7 +115,11 @@ const SplitScreen = () => {
           <GlassCard style={styles.infoCard}>
             <Text style={styles.infoRow}>{'\u{1F4C4}  '}{file.name}</Text>
             {file.size ? <Text style={styles.infoSub}>{formatFileSize(file.size)}</Text> : null}
-            <Text style={styles.infoSub}>{totalPages} pages</Text>
+            {locked ? (
+              <Text style={styles.warning}>{'\u{1F512}  '}{LOCKED_MSG}</Text>
+            ) : (
+              <Text style={styles.infoSub}>{totalPages} pages</Text>
+            )}
           </GlassCard>
         )}
 
@@ -132,8 +151,8 @@ const SplitScreen = () => {
         <GradientButton
           label={'\u2702\uFE0F  Split & Save'}
           onPress={handleSplit}
-          loading={loading}
-          disabled={!file}
+          loading={!!busy}
+          disabled={!file || locked}
           color={Colors.warning}
           style={styles.actionBtn}
         />
@@ -151,6 +170,7 @@ const SplitScreen = () => {
         visible={!!toast}
         onHide={() => setToast(null)}
       />
+      <ProcessingOverlay visible={!!busy} message={busy} />
     </View>
   );
 };
@@ -166,8 +186,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.glassBorder,
   },
-  backBtn: { marginRight: 14, padding: 4 },
-  backText: { color: Colors.text, fontSize: 22 },
   screenTitle: { color: Colors.text, fontSize: 20, fontWeight: '700' },
   screenSub: { color: Colors.textMuted, fontSize: 13 },
   body: { padding: 20, gap: 16 },
@@ -188,6 +206,7 @@ const styles = StyleSheet.create({
   infoCard: { gap: 4 },
   infoRow: { color: Colors.text, fontSize: 14, fontWeight: '600' },
   infoSub: { color: Colors.textMuted, fontSize: 13 },
+  warning: { color: Colors.warning, fontSize: 13, lineHeight: 18, marginTop: 4 },
   rangeTitle: { color: Colors.text, fontSize: 15, fontWeight: '600', marginBottom: 12 },
   rangeRow: { flexDirection: 'row' },
   rangeHint: { color: Colors.textMuted, fontSize: 12, marginTop: 10 },

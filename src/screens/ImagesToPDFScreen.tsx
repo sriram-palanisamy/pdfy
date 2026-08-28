@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
 import { Colors } from '../theme/colors';
 import { PickedFile } from '../types';
 import { imagesToPDF } from '../services/pdfService';
 import { resolveFilePath, getOutputFileName } from '../services/fileService';
+import BackButton from '../components/BackButton';
 import GradientButton from '../components/GradientButton';
 import SaveDialog from '../components/SaveDialog';
 import ErrorToast from '../components/ErrorToast';
+import ProcessingOverlay from '../components/ProcessingOverlay';
 
 const ImagesToPDFScreen = () => {
-  const navigation = useNavigation();
   const [files, setFiles] = useState<PickedFile[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Uint8Array | null>(null);
   const [showSave, setShowSave] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'error' | 'success' } | null>(null);
@@ -43,22 +43,23 @@ const ImagesToPDFScreen = () => {
 
   const createPDF = async () => {
     if (!files.length) return;
-    setLoading(true);
+    setBusy(`Preparing ${files.length} image(s)\u2026`);
     try {
       const images = await Promise.all(files.map(async file => ({ filePath: await resolveFilePath(file.uri), name: file.name, type: file.type })));
+      setBusy('Building PDF\u2026');
       setResult(await imagesToPDF(images));
       setShowSave(true);
     } catch (e: any) {
       setToast({ msg: e?.message ?? 'Could not create PDF', type: 'error' });
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}><Text style={styles.backText}>{'\u2190'}</Text></TouchableOpacity>
+        <BackButton />
         <View><Text style={styles.screenTitle}>Images to PDF</Text><Text style={styles.screenSub}>Combine JPG and PNG images</Text></View>
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
@@ -75,10 +76,11 @@ const ImagesToPDFScreen = () => {
           </View>
         ))}</View>}
         {files.length > 0 && <Text style={styles.hint}>{files.length} image(s) · one A4 page per image</Text>}
-        <GradientButton label={'\u{1F4C4}  Create & Save PDF'} onPress={createPDF} loading={loading} disabled={!files.length} color={Colors.secondary} />
+        <GradientButton label={'\u{1F4C4}  Create & Save PDF'} onPress={createPDF} loading={!!busy} disabled={!files.length} color={Colors.secondary} />
       </ScrollView>
       <SaveDialog visible={showSave} data={result} defaultName={getOutputFileName('images')} onClose={() => setShowSave(false)} />
       <ErrorToast message={toast?.msg ?? ''} type={toast?.type ?? 'error'} visible={!!toast} onHide={() => setToast(null)} />
+      <ProcessingOverlay visible={!!busy} message={busy} />
     </View>
   );
 };
@@ -86,7 +88,7 @@ const ImagesToPDFScreen = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.bg },
   header: { flexDirection: 'row', alignItems: 'center', paddingTop: 56, paddingBottom: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: Colors.glassBorder },
-  backBtn: { marginRight: 14, padding: 4 }, backText: { color: Colors.text, fontSize: 22 }, screenTitle: { color: Colors.text, fontSize: 20, fontWeight: '700' }, screenSub: { color: Colors.textMuted, fontSize: 13 },
+  screenTitle: { color: Colors.text, fontSize: 20, fontWeight: '700' }, screenSub: { color: Colors.textMuted, fontSize: 13 },
   body: { padding: 20, gap: 16 },
   addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.glass, borderWidth: 1.5, borderColor: Colors.secondary + '60', borderStyle: 'dashed', borderRadius: 16, paddingVertical: 18, gap: 10 },
   addIcon: { fontSize: 20 }, addLabel: { color: Colors.secondary, fontWeight: '600', fontSize: 15 },

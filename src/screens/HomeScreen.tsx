@@ -16,6 +16,7 @@ const tools = [
     title: 'View PDF',
     subtitle: 'Open & read any PDF, even password-locked',
     screen: 'Viewer' as keyof RootStackParamList,
+    wide: true,
   },
   {
     key: 'unlock' as const,
@@ -24,10 +25,10 @@ const tools = [
     screen: 'Unlock' as keyof RootStackParamList,
   },
   {
-    key: 'merge' as const,
-    title: 'Merge PDF',
-    subtitle: 'Combine multiple PDFs into one',
-    screen: 'Merge' as keyof RootStackParamList,
+    key: 'protect' as const,
+    title: 'Protect PDF',
+    subtitle: 'Add a password and permissions',
+    screen: 'Protect' as keyof RootStackParamList,
   },
   {
     key: 'split' as const,
@@ -36,22 +37,22 @@ const tools = [
     screen: 'Split' as keyof RootStackParamList,
   },
   {
-    key: 'protect' as const,
-    title: 'Protect PDF',
-    subtitle: 'Add a password and permissions',
-    screen: 'Protect' as keyof RootStackParamList,
-  },
-  {
-    key: 'images' as const,
-    title: 'Images to PDF',
-    subtitle: 'Combine JPG and PNG images',
-    screen: 'ImagesToPDF' as keyof RootStackParamList,
+    key: 'merge' as const,
+    title: 'Merge PDF',
+    subtitle: 'Combine multiple PDFs into one',
+    screen: 'Merge' as keyof RootStackParamList,
   },
   {
     key: 'organize' as const,
     title: 'Organize Pages',
     subtitle: 'Reorder, remove, or extract pages',
     screen: 'Organize' as keyof RootStackParamList,
+  },
+  {
+    key: 'images' as const,
+    title: 'Images to PDF',
+    subtitle: 'Combine JPG and PNG images',
+    screen: 'ImagesToPDF' as keyof RootStackParamList,
   },
 ];
 
@@ -79,9 +80,6 @@ const HomeScreen = () => {
     navigation.navigate(screen as any);
   };
 
-  const left = tools.filter((_, i) => i % 2 === 0);
-  const right = tools.filter((_, i) => i % 2 !== 0);
-
   return (
     <View style={styles.root}>
       <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
@@ -102,32 +100,18 @@ const HomeScreen = () => {
         <Text style={styles.sectionLabel}>Tools</Text>
 
         <View style={styles.grid}>
-          <View style={styles.col}>
-            {left.map(t => (
-              <ToolCard
-                key={t.key}
-                icon={Colors.tools[t.key].icon}
-                title={t.title}
-                subtitle={t.subtitle}
-                color={Colors.tools[t.key].color}
-                bg={Colors.tools[t.key].bg}
-                onPress={() => handleToolPress(t.screen)}
-              />
-            ))}
-          </View>
-          <View style={styles.col}>
-            {right.map(t => (
-              <ToolCard
-                key={t.key}
-                icon={Colors.tools[t.key].icon}
-                title={t.title}
-                subtitle={t.subtitle}
-                color={Colors.tools[t.key].color}
-                bg={Colors.tools[t.key].bg}
-                onPress={() => handleToolPress(t.screen)}
-              />
-            ))}
-          </View>
+          {tools.map(t => (
+            <ToolCard
+              key={t.key}
+              icon={Colors.tools[t.key].icon}
+              title={t.title}
+              subtitle={t.subtitle}
+              color={Colors.tools[t.key].color}
+              bg={Colors.tools[t.key].bg}
+              onPress={() => handleToolPress(t.screen)}
+              wide={'wide' in t ? t.wide : false}
+            />
+          ))}
         </View>
       </ScrollView>
     </View>
@@ -153,7 +137,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 15,
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -201,10 +185,8 @@ const styles = StyleSheet.create({
   },
   grid: {
     flexDirection: 'row',
-    marginHorizontal: -6,
-  },
-  col: {
-    flex: 1,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
   },
 });
 

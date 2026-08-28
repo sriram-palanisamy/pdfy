@@ -7,6 +7,9 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import RNShare from 'react-native-share';
 import { Colors } from '../theme/colors';
@@ -23,7 +26,7 @@ interface Props {
 
 const SaveDialog = ({ visible, data, defaultName, onClose }: Props) => {
   const [fileName, setFileName] = useState(defaultName);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
@@ -38,7 +41,7 @@ const SaveDialog = ({ visible, data, defaultName, onClose }: Props) => {
     if (!data) {
       return;
     }
-    setSaving(true);
+    setSaving('Saving to Downloads\u2026');
     try {
       const path = await saveToDownloads(normalizedName(), data);
       Alert.alert('Saved!', `File saved to Downloads:\n${path}`, [
@@ -47,7 +50,7 @@ const SaveDialog = ({ visible, data, defaultName, onClose }: Props) => {
     } catch (e: any) {
       Alert.alert('Error', e?.message ?? 'Could not save to Downloads');
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
@@ -55,7 +58,7 @@ const SaveDialog = ({ visible, data, defaultName, onClose }: Props) => {
     if (!data) {
       return;
     }
-    setSaving(true);
+    setSaving('Preparing file to share\u2026');
     try {
       const name = normalizedName();
       const cached = await saveToCache(name, data);
@@ -70,47 +73,67 @@ const SaveDialog = ({ visible, data, defaultName, onClose }: Props) => {
         Alert.alert('Error', e?.message ?? 'Could not share file');
       }
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <Text style={styles.title}>{'\u{1F4BE}  Save File'}</Text>
+          <ScrollView
+            contentContainerStyle={styles.sheetContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <Text style={styles.title}>{'\u{1F4BE}  Save File'}</Text>
 
-          <GlassInput
-            label="File Name"
-            value={fileName}
-            onChangeText={setFileName}
-            placeholder="output.pdf"
-          />
+            <GlassInput
+              label="File Name"
+              value={fileName}
+              onChangeText={setFileName}
+              placeholder="output.pdf"
+              returnKeyType="done"
+            />
 
-          {saving ? (
-            <ActivityIndicator color={Colors.primary} style={{ marginVertical: 20 }} />
-          ) : (
-            <>
-              <GradientButton
-                label={'\u2B07\uFE0F  Save to Downloads'}
-                onPress={handleSaveDownloads}
-                color={Colors.primary}
-                style={styles.btn}
-              />
-              <GradientButton
-                label={'\u{1F4E4}  Share / Save via Apps'}
-                onPress={handleShare}
-                color={Colors.accent}
-                style={styles.btn}
-              />
-              <TouchableOpacity onPress={onClose} style={styles.cancelBtn}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </>
-          )}
+            {saving ? (
+              <View style={styles.savingBlock}>
+                <ActivityIndicator color={Colors.primary} size="large" />
+                <Text style={styles.savingText}>{saving}</Text>
+              </View>
+            ) : (
+              <>
+                <GradientButton
+                  label={'\u2B07\uFE0F  Save to Downloads'}
+                  onPress={handleSaveDownloads}
+                  color={Colors.primary}
+                  style={styles.btn}
+                />
+                <GradientButton
+                  label={'\u{1F4E4}  Share / Save via Apps'}
+                  onPress={handleShare}
+                  color={Colors.accent}
+                  style={styles.btn}
+                />
+                <TouchableOpacity onPress={onClose} style={styles.cancelBtn}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -125,9 +148,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    padding: 24,
+    paddingHorizontal: 24,
+    paddingTop: 24,
     borderTopWidth: 1,
     borderColor: Colors.glassBorder,
+    maxHeight: '92%',
+  },
+  sheetContent: {
+    paddingBottom: 24,
   },
   handle: {
     width: 40,
@@ -142,6 +170,15 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     marginBottom: 16,
+  },
+  savingBlock: {
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: 24,
+  },
+  savingText: {
+    color: Colors.textMuted,
+    fontSize: 14,
   },
   btn: {
     marginBottom: 12,

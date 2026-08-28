@@ -1,26 +1,27 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
 import { Colors } from '../theme/colors';
 import { PickedFile } from '../types';
-import { unlockPDF } from '../services/pdfService';
+import { isPDFEncrypted, unlockPDF } from '../services/pdfService';
 import {
   resolveFilePath,
   getOutputFileName,
   formatFileSize,
 } from '../services/fileService';
+import BackButton from '../components/BackButton';
 import GlassCard from '../components/GlassCard';
 import GlassInput from '../components/GlassInput';
 import GradientButton from '../components/GradientButton';
 import SaveDialog from '../components/SaveDialog';
 import ErrorToast from '../components/ErrorToast';
+import ProcessingOverlay from '../components/ProcessingOverlay';
 
 const UnlockScreen = () => {
-  const navigation = useNavigation();
   const [file, setFile] = useState<PickedFile | null>(null);
+  const [encrypted, setEncrypted] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Uint8Array | null>(null);
   const [showSave, setShowSave] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'error' | 'success' } | null>(null);
@@ -31,15 +32,30 @@ const UnlockScreen = () => {
       if (!picked?.uri) {
         return;
       }
+      setBusy('Checking whether this PDF is protected\u2026');
+      const resolved = await resolveFilePath(picked.uri);
+      const isEnc = await isPDFEncrypted(resolved);
       setFile({
         uri: picked.uri,
         name: picked.name ?? 'file.pdf',
         size: picked.size ?? undefined,
       });
+      setEncrypted(isEnc);
+      setPassword('');
+      if (!isEnc) {
+        setToast({
+          msg: 'This PDF is not password protected. There is nothing to remove.',
+          type: 'error',
+        });
+      }
     } catch (e: any) {
       if (!(isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED)) {
+        setFile(null);
+        setEncrypted(null);
         setToast({ msg: e?.message ?? 'Could not pick file', type: 'error' });
       }
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -48,11 +64,18 @@ const UnlockScreen = () => {
       setToast({ msg: 'Please select a PDF first', type: 'error' });
       return;
     }
+    if (encrypted === false) {
+      setToast({
+        msg: 'This PDF is not password protected. There is nothing to remove.',
+        type: 'error',
+      });
+      return;
+    }
     if (!password.trim()) {
       setToast({ msg: 'Please enter the PDF password', type: 'error' });
       return;
     }
-    setLoading(true);
+    setBusy('Removing password\u2026');
     try {
       const resolved = await resolveFilePath(file.uri);
       const bytes = await unlockPDF(resolved, password.trim());
@@ -62,16 +85,14 @@ const UnlockScreen = () => {
     } catch (e: any) {
       setToast({ msg: e?.message ?? 'An error occurred', type: 'error' });
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backText}>{'\u2190'}</Text>
-        </TouchableOpacity>
+        <BackButton />
         <View>
           <Text style={styles.screenTitle}>Unlock PDF</Text>
           <Text style={styles.screenSub}>Remove password protection</Text>
@@ -90,8 +111,19 @@ const UnlockScreen = () => {
 
         {file && (
           <GlassCard style={styles.infoCard}>
-            <Text style={styles.infoRow}>{'\u{1F512}  '}{file.name}</Text>
+            <Text style={styles.infoRow}>
+              {encrypted ? '\u{1F512}  ' : '\u{1F513}  '}
+              {file.name}
+            </Text>
             {file.size ? <Text style={styles.infoSub}>{formatFileSize(file.size)}</Text> : null}
+            {encrypted === false && (
+              <Text style={styles.warning}>
+                This PDF is not password protected. Choose a locked file to remove a password.
+              </Text>
+            )}
+            {encrypted === true && (
+              <Text style={styles.infoSub}>Password protected</Text>
+            )}
           </GlassCard>
         )}
 
@@ -106,8 +138,8 @@ const UnlockScreen = () => {
         <GradientButton
           label={'\u{1F513}  Unlock & Save'}
           onPress={handleUnlock}
-          loading={loading}
-          disabled={!file || !password.trim()}
+          loading={!!busy}
+          disabled={!file || encrypted !== true || !password.trim()}
           color={Colors.success}
           style={styles.actionBtn}
         />
@@ -125,6 +157,7 @@ const UnlockScreen = () => {
         visible={!!toast}
         onHide={() => setToast(null)}
       />
+      <ProcessingOverlay visible={!!busy} message={busy} />
     </View>
   );
 };
@@ -140,8 +173,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.glassBorder,
   },
-  backBtn: { marginRight: 14, padding: 4 },
-  backText: { color: Colors.text, fontSize: 22 },
   screenTitle: { color: Colors.text, fontSize: 20, fontWeight: '700' },
   screenSub: { color: Colors.textMuted, fontSize: 13 },
   body: { padding: 20, gap: 16 },
@@ -164,6 +195,7 @@ const styles = StyleSheet.create({
   infoCard: { gap: 4 },
   infoRow: { color: Colors.text, fontSize: 14, fontWeight: '600' },
   infoSub: { color: Colors.textMuted, fontSize: 13 },
+  warning: { color: Colors.warning, fontSize: 13, lineHeight: 18, marginTop: 4 },
   actionBtn: { marginTop: 4 },
 });
 
