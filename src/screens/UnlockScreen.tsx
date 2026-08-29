@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Colors } from '../theme/colors';
-import { PickedFile } from '../types';
+import { PickedFile, RootStackParamList } from '../types';
 import { isPDFEncrypted, unlockPDF } from '../services/pdfService';
 import {
   resolveFilePath,
@@ -17,7 +19,10 @@ import SaveDialog from '../components/SaveDialog';
 import ErrorToast from '../components/ErrorToast';
 import ProcessingOverlay from '../components/ProcessingOverlay';
 
+type Nav = NativeStackNavigationProp<RootStackParamList, 'Unlock'>;
+
 const UnlockScreen = () => {
+  const navigation = useNavigation<Nav>();
   const [file, setFile] = useState<PickedFile | null>(null);
   const [encrypted, setEncrypted] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
@@ -124,6 +129,13 @@ const UnlockScreen = () => {
             {encrypted === true && (
               <Text style={styles.infoSub}>Password protected</Text>
             )}
+            <TouchableOpacity
+              style={styles.viewBtn}
+              onPress={() => navigation.navigate('Viewer', { filePath: file.uri, fileName: file.name })}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.viewBtnText}>{'\u{1F441}\uFE0F  View PDF'}</Text>
+            </TouchableOpacity>
           </GlassCard>
         )}
 
@@ -196,6 +208,17 @@ const styles = StyleSheet.create({
   infoRow: { color: Colors.text, fontSize: 14, fontWeight: '600' },
   infoSub: { color: Colors.textMuted, fontSize: 13 },
   warning: { color: Colors.warning, fontSize: 13, lineHeight: 18, marginTop: 4 },
+  viewBtn: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: Colors.glass,
+    borderWidth: 1,
+    borderColor: Colors.glassBorder,
+  },
+  viewBtnText: { color: Colors.text, fontSize: 12, fontWeight: '600' },
   actionBtn: { marginTop: 4 },
 });
 

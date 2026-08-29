@@ -43,9 +43,26 @@ const streamToString = (stream: PDFStream): string => {
 const parseToUnicode = (cmap: string): UnicodeMap => {
   const map: UnicodeMap = new Map();
   const hexToText = (hex: string) => {
+    if (!hex) {
+      return '';
+    }
+    const clean = hex.replace(/[^0-9A-Fa-f]/g, '');
+    if (!clean) {
+      return '';
+    }
+    // Most ToUnicode entries are UTF-16BE code units. Some PDFs emit byte-width
+    // values (e.g. <41>), so decode those safely as single-byte chars.
+    if (clean.length <= 2) {
+      return String.fromCharCode(parseInt(clean, 16));
+    }
     let text = '';
-    for (let i = 0; i + 3 < hex.length; i += 4) {
-      text += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
+    for (let i = 0; i + 3 < clean.length; i += 4) {
+      text += String.fromCharCode(parseInt(clean.slice(i, i + 4), 16));
+    }
+    if (!text) {
+      for (let i = 0; i < clean.length; i += 2) {
+        text += String.fromCharCode(parseInt(clean.slice(i, i + 2), 16));
+      }
     }
     return text;
   };
@@ -236,6 +253,16 @@ const countOccurrences = (haystack: string, needle: string): number => {
   return count;
 };
 
+const normalizeForSearch = (value: string): string =>
+  value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 /**
  * Searches the text of every page and returns the pages that contain the query.
  * Text is read from the PDF content streams, so scanned/image-only PDFs return
@@ -246,7 +273,7 @@ export const searchPDF = async (
   query: string,
   password?: string,
 ): Promise<PDFSearchMatch[]> => {
-  const needle = query.trim().toLowerCase();
+  const needle = normalizeForSearch(query);
   if (!needle) {
     throw new Error('Enter text to search for.');
   }
@@ -281,9 +308,7 @@ export const searchPDF = async (
       }
     }
 
-    const text = extractPageText(content, readFonts(page.node.Resources()))
-      .replace(/\s+/g, ' ')
-      .toLowerCase();
+    const text = normalizeForSearch(extractPageText(content, readFonts(page.node.Resources())));
 
     if (text.trim().length > 0) {
       readableText = true;

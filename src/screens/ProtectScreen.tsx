@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Modal } from 'react-native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Colors } from '../theme/colors';
-import { PickedFile } from '../types';
+import { PickedFile, RootStackParamList } from '../types';
 import { isPDFEncrypted, protectPDF, PDFPermissions } from '../services/pdfService';
 import { resolveFilePath, getOutputFileName, formatFileSize } from '../services/fileService';
 import BackButton from '../components/BackButton';
@@ -42,7 +44,10 @@ const PERMISSIONS: {
   },
 ];
 
+type Nav = NativeStackNavigationProp<RootStackParamList, 'Protect'>;
+
 const ProtectScreen = () => {
+  const navigation = useNavigation<Nav>();
   const [file, setFile] = useState<PickedFile | null>(null);
   const [alreadyProtected, setAlreadyProtected] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
@@ -159,6 +164,13 @@ const ProtectScreen = () => {
             {alreadyProtected === false && (
               <Text style={styles.infoSub}>Not password protected</Text>
             )}
+            <TouchableOpacity
+              style={styles.viewBtn}
+              onPress={() => navigation.navigate('Viewer', { filePath: file.uri, fileName: file.name })}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.viewBtnText}>{'\u{1F441}\uFE0F  View PDF'}</Text>
+            </TouchableOpacity>
           </GlassCard>
         )}
         <GlassInput label="Open Password" value={password} onChangeText={setPassword} isPassword placeholder="At least 4 characters" />
@@ -224,6 +236,8 @@ const styles = StyleSheet.create({
   addIcon: { fontSize: 20 }, addLabel: { color: Colors.accent, fontWeight: '600', fontSize: 15, flexShrink: 1 },
   infoCard: { gap: 4 }, infoRow: { color: Colors.text, fontSize: 14, fontWeight: '600' }, infoSub: { color: Colors.textMuted, fontSize: 13 },
   warning: { color: Colors.warning, fontSize: 13, lineHeight: 18, marginTop: 4 },
+  viewBtn: { marginTop: 10, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: Colors.glass, borderWidth: 1, borderColor: Colors.glassBorder },
+  viewBtnText: { color: Colors.text, fontSize: 12, fontWeight: '600' },
   permissions: { gap: 10 },
   permissionTitle: { color: Colors.text, fontSize: 15, fontWeight: '600' },
   permissionHint: { color: Colors.textMuted, fontSize: 12, lineHeight: 17, marginBottom: 2 },
