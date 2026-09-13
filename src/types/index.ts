@@ -7,6 +7,7 @@ export type RootStackParamList = {
   Protect: undefined;
   ImagesToPDF: undefined;
   Organize: undefined;
+  Optimize: undefined;
 };
 
 export interface PickedFile {

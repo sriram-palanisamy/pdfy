@@ -54,6 +54,13 @@ const tools = [
     subtitle: 'Combine JPG and PNG images',
     screen: 'ImagesToPDF' as keyof RootStackParamList,
   },
+  {
+    key: 'optimize' as const,
+    title: 'Optimize PDF',
+    subtitle: 'Reduce file size without losing quality',
+    screen: 'Optimize' as keyof RootStackParamList,
+    wide: true,
+  },
 ];
 
 const HomeScreen = () => {

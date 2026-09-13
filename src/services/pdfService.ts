@@ -1,4 +1,4 @@
-import { PDFDocument } from '@cantoo/pdf-lib';
+import { degrees, PDFDocument } from '@cantoo/pdf-lib';
 import { readFileAsBase64, base64ToUint8Array } from './fileService';
 
 const loadDoc = async (bytes: Uint8Array, password?: string) => {
@@ -211,28 +211,85 @@ export const imagesToPDF = async (
   return pdfDoc.save();
 };
 
-export const organizePDF = async (
+export interface PDFPageEdit {
+  sourcePage: number;
+  rotation: 0 | 90 | 180 | 270;
+  deleted: boolean;
+}
+
+export const transformPDF = async (
   filePath: string,
-  pageOrder: number[],
+  pageEdits: PDFPageEdit[],
 ): Promise<Uint8Array> => {
   const bytes = base64ToUint8Array(await readFileAsBase64(filePath));
   try {
     const srcDoc = await PDFDocument.load(bytes);
-    const indices = pageOrder.map(page => page - 1);
-    if (
-      indices.length === 0 ||
-      indices.some(index => index < 0 || index >= srcDoc.getPageCount())
-    ) {
+    const activeEdits = pageEdits.filter(edit => !edit.deleted);
+    if (!activeEdits.length) {
+      throw new Error('A PDF must contain at least one page.');
+    }
+    const indices = activeEdits.map(edit => edit.sourcePage - 1);
+    if (indices.some(index => index < 0 || index >= srcDoc.getPageCount())) {
       throw new Error('Page selection contains an invalid page number.');
     }
     const output = await PDFDocument.create();
     const copied = await output.copyPages(srcDoc, indices);
-    copied.forEach(page => output.addPage(page));
-    return output.save();
+    copied.forEach((page, index) => {
+      const rotation = (page.getRotation().angle + activeEdits[index].rotation) % 360;
+      page.setRotation(degrees(rotation));
+      output.addPage(page);
+    });
+    return output.save({ useObjectStreams: true });
   } catch (error: any) {
     if (isEncryptedError(error)) {
       throw new Error('PDF is password protected. Please unlock it first.');
     }
     throw error;
+  }
+};
+
+export const organizePDF = async (
+  filePath: string,
+  pageOrder: number[],
+): Promise<Uint8Array> =>
+  transformPDF(
+    filePath,
+    pageOrder.map(sourcePage => ({ sourcePage, rotation: 0, deleted: false })),
+  );
+
+export interface PDFOptimizationResult {
+  bytes: Uint8Array;
+  originalBytes: number;
+  optimizedBytes: number;
+  reductionBytes: number;
+  reductionPercent: number;
+  usedOriginal: boolean;
+}
+
+export const optimizePDF = async (
+  filePath: string,
+): Promise<PDFOptimizationResult> => {
+  const original = base64ToUint8Array(await readFileAsBase64(filePath));
+  try {
+    const pdfDoc = await PDFDocument.load(original);
+    const optimized = await pdfDoc.save({ useObjectStreams: true });
+    const useOptimized = optimized.byteLength < original.byteLength;
+    const bytes = useOptimized ? optimized : original;
+    const reductionBytes = original.byteLength - bytes.byteLength;
+    return {
+      bytes,
+      originalBytes: original.byteLength,
+      optimizedBytes: bytes.byteLength,
+      reductionBytes,
+      reductionPercent: original.byteLength
+        ? (reductionBytes / original.byteLength) * 100
+        : 0,
+      usedOriginal: !useOptimized,
+    };
+  } catch (error: any) {
+    if (isEncryptedError(error)) {
+      throw new Error('PDF is password protected. Please unlock it first.');
+    }
+    throw new Error(`Failed to optimize PDF: ${error?.message}`);
   }
 };

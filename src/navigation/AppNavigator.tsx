@@ -11,6 +11,7 @@ import SplitScreen from '../screens/SplitScreen';
 import ProtectScreen from '../screens/ProtectScreen';
 import ImagesToPDFScreen from '../screens/ImagesToPDFScreen';
 import OrganizeScreen from '../screens/OrganizeScreen';
+import OptimizeScreen from '../screens/OptimizeScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -32,6 +33,7 @@ const AppNavigator = () => {
         <Stack.Screen name="Protect" component={ProtectScreen} />
         <Stack.Screen name="ImagesToPDF" component={ImagesToPDFScreen} />
         <Stack.Screen name="Organize" component={OrganizeScreen} />
+        <Stack.Screen name="Optimize" component={OptimizeScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
