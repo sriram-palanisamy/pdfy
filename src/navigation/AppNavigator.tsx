@@ -1,5 +1,9 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import { Linking } from 'react-native';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { Colors } from '../theme/colors';
@@ -14,10 +18,78 @@ import OrganizeScreen from '../screens/OrganizeScreen';
 import OptimizeScreen from '../screens/OptimizeScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+const isExternalPdfUrl = (url: string): boolean => {
+  const lower = url.toLowerCase();
+  return (
+    lower.startsWith('content://') ||
+    lower.startsWith('file://') ||
+    lower.includes('.pdf')
+  );
+};
+
+const fileNameFromUrl = (url: string): string => {
+  try {
+    const path = decodeURIComponent(url.split('?')[0] ?? url);
+    const segment = path.split('/').pop() ?? '';
+    if (segment && segment.toLowerCase().endsWith('.pdf')) {
+      return segment;
+    }
+  } catch {
+    // fall through
+  }
+  return 'document.pdf';
+};
 
 const AppNavigator = () => {
+  const pendingUrl = useRef<string | null>(null);
+
+  const openPdfUrl = (url: string) => {
+    if (!isExternalPdfUrl(url) || !navigationRef.isReady()) {
+      return;
+    }
+    navigationRef.navigate('Viewer', {
+      filePath: url,
+      fileName: fileNameFromUrl(url),
+    });
+  };
+
+  const handleIncomingUrl = (url: string | null) => {
+    if (!url || !isExternalPdfUrl(url)) {
+      return;
+    }
+    if (navigationRef.isReady()) {
+      openPdfUrl(url);
+    } else {
+      pendingUrl.current = url;
+    }
+  };
+
+  useEffect(() => {
+    Linking.getInitialURL()
+      .then(handleIncomingUrl)
+      .catch(() => {
+        // Ignore launch URL errors; Home still works.
+      });
+
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      handleIncomingUrl(url);
+    });
+
+    return () => sub.remove();
+  }, []);
+
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        if (pendingUrl.current) {
+          openPdfUrl(pendingUrl.current);
+          pendingUrl.current = null;
+        }
+      }}
+    >
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
