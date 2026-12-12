@@ -87,7 +87,7 @@ export const base64ToUint8Array = (base64: string): Uint8Array => {
 };
 
 export const formatFileSize = (bytes?: number): string => {
-  if (!bytes) {
+  if (bytes === undefined) {
     return '';
   }
   if (bytes < 1024) {

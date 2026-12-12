@@ -24,5 +24,6 @@ export const Colors = {
     protect: { color: '#E94560', bg: 'rgba(233,69,96,0.14)', icon: '\u{1F512}' },
     images: { color: '#06B6D4', bg: 'rgba(6,182,212,0.14)', icon: '\u{1F5BC}\uFE0F' },
     organize: { color: '#F59E0B', bg: 'rgba(245,158,11,0.14)', icon: '\u{1F4D1}' },
+    optimize: { color: '#10B981', bg: 'rgba(16,185,129,0.14)', icon: '\u{1F5DC}\uFE0F' },
   },
 };
