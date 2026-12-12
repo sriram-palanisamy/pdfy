@@ -1,6 +1,6 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, View } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Pressable, Text, StyleSheet, View } from 'react-native';
+import { Colors, Radius, shadow } from '../theme/colors';
 
 interface Props {
   icon: string;
@@ -10,53 +10,70 @@ interface Props {
   bg: string;
   onPress: () => void;
   wide?: boolean;
+  /** Highlighted hero style for the primary action. */
+  featured?: boolean;
 }
 
-const ToolCard = ({ icon, title, subtitle, color, bg, onPress, wide }: Props) => {
+const ToolCard = ({ icon, title, subtitle, color, bg, onPress, wide, featured }: Props) => {
+  const horizontal = wide || featured;
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={onPress}
-      activeOpacity={0.75}
-      style={[styles.card, wide && styles.cardWide]}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={({ pressed }) => [
+        styles.card,
+        horizontal && styles.cardWide,
+        featured && styles.cardFeatured,
+        pressed && styles.pressed,
+      ]}
     >
-      <View style={[styles.iconWrap, wide && styles.iconWrapWide, { backgroundColor: bg, borderColor: color + '40' }]}>
+      <View style={[styles.iconWrap, horizontal && styles.iconWrapWide, { backgroundColor: bg }]}>
         <Text style={styles.iconText}>{icon}</Text>
       </View>
-      <View style={wide ? styles.wideBody : styles.body}>
-        <Text style={[styles.title, wide && styles.titleWide]} numberOfLines={1}>
+      <View style={horizontal ? styles.wideBody : styles.body}>
+        <Text style={[styles.title, horizontal && styles.titleWide]} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={[styles.subtitle, wide && styles.subtitleWide]} numberOfLines={2}>
+        <Text style={[styles.subtitle, horizontal && styles.subtitleWide]} numberOfLines={2}>
           {subtitle}
         </Text>
-        {!wide ? (
-          <>
-            <View style={styles.spacer} />
-            <Text style={[styles.chevron, styles.chevronCompact, { color }]}>{'\u203A'}</Text>
-          </>
-        ) : null}
+        {!horizontal ? <View style={styles.spacer} /> : null}
       </View>
-      {wide ? <Text style={[styles.chevron, { color }]}>{'\u203A'}</Text> : null}
-    </TouchableOpacity>
+      <View style={[styles.chevronWrap, !horizontal && styles.chevronCompact, { backgroundColor: bg }]}>
+        <Text style={[styles.chevron, { color }]}>{'›'}</Text>
+      </View>
+    </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
     width: '48%',
-    height: 178,
-    backgroundColor: Colors.glass,
+    height: 172,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.glassBorder,
-    borderRadius: 20,
+    borderColor: Colors.surfaceBorder,
+    borderRadius: Radius.xl,
     padding: 16,
     marginBottom: 14,
+    ...shadow('#000', 0.28, 12, 6),
   },
   cardWide: {
     width: '100%',
     height: 96,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  cardFeatured: {
+    height: 108,
+    backgroundColor: Colors.surfaceFeatured,
+    borderColor: 'rgba(255,255,255,0.22)',
+    ...shadow('#6366F1', 0.45, 14, 8),
+  },
+  pressed: {
+    transform: [{ scale: 0.97 }],
+    opacity: 0.92,
   },
   body: {
     flex: 1,
@@ -70,8 +87,7 @@ const styles = StyleSheet.create({
   iconWrap: {
     width: 48,
     height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
@@ -83,19 +99,19 @@ const styles = StyleSheet.create({
     fontSize: 22,
   },
   title: {
-    color: '#fff',
-    fontSize: 14,
+    color: Colors.text,
+    fontSize: 15,
     fontWeight: '700',
     marginBottom: 3,
   },
   titleWide: {
-    fontSize: 16,
+    fontSize: 17,
     marginBottom: 4,
   },
   subtitle: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 11,
-    lineHeight: 15,
+    color: Colors.textMuted,
+    fontSize: 12,
+    lineHeight: 16,
   },
   subtitleWide: {
     fontSize: 12,
@@ -105,15 +121,23 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 4,
   },
-  chevron: {
-    fontSize: 28,
-    fontWeight: '700',
-    lineHeight: 32,
+  chevronWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chevronCompact: {
-    fontSize: 22,
-    lineHeight: 24,
-    alignSelf: 'flex-end',
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+  },
+  chevron: {
+    fontSize: 20,
+    fontWeight: '700',
+    lineHeight: 22,
+    marginTop: -1,
   },
 });
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, Radius, shadow } from '../theme/colors';
 
 interface Props {
   children: React.ReactNode;
@@ -8,16 +8,18 @@ interface Props {
   padding?: number;
 }
 
+/** Elevated rounded surface used for info/result blocks across screens. */
 const GlassCard = ({ children, style, padding = 16 }: Props) => {
   return <View style={[styles.card, { padding }, style]}>{children}</View>;
 };
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.glass,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.glassBorder,
-    borderRadius: 20,
+    borderColor: Colors.surfaceBorder,
+    borderRadius: Radius.xl,
+    ...shadow('#000', 0.25, 10, 4),
   },
 });
 

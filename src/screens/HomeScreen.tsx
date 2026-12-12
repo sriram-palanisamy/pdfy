@@ -4,7 +4,7 @@ import { pick, types, isErrorWithCode, errorCodes } from '@react-native-document
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
-import { Colors } from '../theme/colors';
+import { Colors, shadow } from '../theme/colors';
 import ToolCard from '../components/ToolCard';
 import { version } from '../../package.json';
 
@@ -117,6 +117,7 @@ const HomeScreen = () => {
               bg={Colors.tools[t.key].bg}
               onPress={() => handleToolPress(t.screen)}
               wide={'wide' in t ? t.wide : false}
+              featured={t.key === 'view'}
             />
           ))}
         </View>
@@ -138,13 +139,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 32,
+    marginBottom: 28,
   },
   logoBadge: {
-    width: 50,
-    height: 50,
-    borderRadius: 15,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
     backgroundColor: Colors.brand,
+    ...shadow(Colors.brand, 0.45, 12, 8),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -164,9 +166,9 @@ const styles = StyleSheet.create({
   },
   appName: {
     color: Colors.text,
-    fontSize: 24,
+    fontSize: 30,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   version: {
     color: Colors.textMuted,

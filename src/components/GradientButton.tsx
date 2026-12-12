@@ -6,7 +6,7 @@ import {
   ActivityIndicator,
   ViewStyle,
 } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, Radius, shadow } from '../theme/colors';
 
 interface Props {
   label: string;
@@ -34,9 +34,10 @@ const GradientButton = ({
     <TouchableOpacity
       onPress={onPress}
       disabled={isDisabled}
-      activeOpacity={0.8}
+      activeOpacity={0.85}
       style={[
         styles.button,
+        isDisabled ? null : shadow(color, 0.4, 10, 5),
         { backgroundColor: isDisabled ? '#4B5563' : color },
         style,
       ]}
@@ -52,8 +53,8 @@ const GradientButton = ({
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 14,
-    paddingVertical: 15,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     paddingHorizontal: 24,
     alignItems: 'center',
     justifyContent: 'center',
