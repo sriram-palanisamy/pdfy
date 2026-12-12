@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Keyboard,
+  BackHandler,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import Pdf from 'react-native-pdf';
@@ -30,6 +31,15 @@ const MAX_SCALE = 4.0;
 const ViewerScreen = () => {
   const navigation = useNavigation();
   const route = useRoute<Route>();
+
+  // Viewer is the root screen when launched via "Open with"; exit instead of no-op.
+  const goBackOrExit = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      BackHandler.exitApp();
+    }
+  };
   const { filePath, fileName = 'document.pdf' } = route.params;
 
   // Plain filesystem path (for pdf-lib) and the file:// uri (for the viewer).
@@ -218,7 +228,7 @@ const ViewerScreen = () => {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <BackButton />
+        <BackButton onPress={goBackOrExit} />
         <Text style={styles.fileName} numberOfLines={1}>
           {fileName}
         </Text>
@@ -412,7 +422,7 @@ const ViewerScreen = () => {
         onSubmit={handlePasswordSubmit}
         onCancel={() => {
           setAskPassword(false);
-          navigation.goBack();
+          goBackOrExit();
         }}
       />
 

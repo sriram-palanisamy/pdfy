@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { Linking } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
 import {
   NavigationContainer,
   createNavigationContainerRef,
@@ -43,53 +43,52 @@ const fileNameFromUrl = (url: string): string => {
 };
 
 const AppNavigator = () => {
-  const pendingUrl = useRef<string | null>(null);
-
-  const openPdfUrl = (url: string) => {
-    if (!isExternalPdfUrl(url) || !navigationRef.isReady()) {
-      return;
-    }
-    navigationRef.navigate('Viewer', {
-      filePath: url,
-      fileName: fileNameFromUrl(url),
-    });
-  };
-
-  const handleIncomingUrl = (url: string | null) => {
-    if (!url || !isExternalPdfUrl(url)) {
-      return;
-    }
-    if (navigationRef.isReady()) {
-      openPdfUrl(url);
-    } else {
-      pendingUrl.current = url;
-    }
-  };
+  // undefined = still resolving the launch URL; null = normal launch (no PDF).
+  const [initialPdfUrl, setInitialPdfUrl] = useState<string | null | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     Linking.getInitialURL()
-      .then(handleIncomingUrl)
-      .catch(() => {
-        // Ignore launch URL errors; Home still works.
-      });
+      .then(url => setInitialPdfUrl(url && isExternalPdfUrl(url) ? url : null))
+      .catch(() => setInitialPdfUrl(null));
 
+    // Warm start: app already running when a PDF is opened via "Open with".
     const sub = Linking.addEventListener('url', ({ url }) => {
-      handleIncomingUrl(url);
+      if (isExternalPdfUrl(url) && navigationRef.isReady()) {
+        navigationRef.navigate('Viewer', {
+          filePath: url,
+          fileName: fileNameFromUrl(url),
+        });
+      }
     });
 
     return () => sub.remove();
   }, []);
 
+  // Hold rendering until the launch URL is known so Home never flashes.
+  if (initialPdfUrl === undefined) {
+    return <View style={styles.splash} />;
+  }
+
+  // Cold start from "Open with": Viewer is the only route, so Back exits the app.
+  const initialState = initialPdfUrl
+    ? {
+        index: 0,
+        routes: [
+          {
+            name: 'Viewer' as const,
+            params: {
+              filePath: initialPdfUrl,
+              fileName: fileNameFromUrl(initialPdfUrl),
+            },
+          },
+        ],
+      }
+    : undefined;
+
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      onReady={() => {
-        if (pendingUrl.current) {
-          openPdfUrl(pendingUrl.current);
-          pendingUrl.current = null;
-        }
-      }}
-    >
+    <NavigationContainer ref={navigationRef} initialState={initialState}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -110,5 +109,9 @@ const AppNavigator = () => {
     </NavigationContainer>
   );
 };
+
+const styles = StyleSheet.create({
+  splash: { flex: 1, backgroundColor: Colors.bg },
+});
 
 export default AppNavigator;
